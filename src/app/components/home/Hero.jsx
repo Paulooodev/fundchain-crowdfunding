@@ -1,12 +1,28 @@
 "use client"
-import React from 'react'
+import React from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { motion } from "framer-motion";
 import { Icon } from '@iconify/react';
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card";
 import Link from 'next/link';
+import { CrowdFundingContext } from '../../../../Context/crowdfunding';
 
 const Hero = () => {
+    const { getPlatformStats } = useContext(CrowdFundingContext)
+
+    const[stats, setStats] = useState({
+        totalCampaigns: null,
+        totalRaised: null,
+    });
+    
+    useEffect(() => {
+        const load = async () => {
+            const data = await getPlatformStats();
+            setStats(data);
+        };
+        load();
+    }, [])
   return (
     <section className='relative overflow-hidden pt-32 pb-20'>
         <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-transparent to-accent/10"></div>
@@ -65,7 +81,10 @@ const Hero = () => {
                                 <Icon icon="solar:dollar-bold" className="size-10 text-primary" />
                             </div>
                             <div className="mb-2 text-4xl font-bold tracking-tight">
-                                $10M+
+                                {stats.totalRaised === null 
+                                    ? "..."
+                                    : `${stats.totalRaised} ETH`
+                                }
                             </div>
                             <div className="text-xl text-muted-foreground">
                                 Total Funds Raised
@@ -79,10 +98,13 @@ const Hero = () => {
                                 <Icon icon="solar:document-add-bold" className="size-10 text-accent" />
                             </div>
                             <div className="mb-2 text-4xl font-bold tracking-tight">
-                                15
+                                {stats.totalCampaigns === null
+                                    ? "..."
+                                    : stats.totalCampaigns.toLocaleString()
+                                }
                             </div>
                             <div className="text-xl text-muted-foreground">
-                                Active Campaigns
+                                Total Campaigns
                             </div>
                         </CardContent>
                     </Card>

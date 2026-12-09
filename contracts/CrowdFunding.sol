@@ -64,7 +64,7 @@ contract CrowdFunding {
     // Campaign ID -> Milestone ID -> Voting Round -> Voter -> Has voted
     mapping(uint256 => mapping(uint256 => mapping(uint256 => mapping(address => bool)))) public hasVoted;
 
-    // Voting window: 7 days after proof is submitted
+    // Voting window: 2 days after proof is submitted
     uint256 public constant VOTING_WINDOW = 2 days;
 
     // Sanity cap to keep createCampaign within block gas limits

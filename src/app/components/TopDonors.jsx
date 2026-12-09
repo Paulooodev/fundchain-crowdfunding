@@ -49,7 +49,7 @@ const TopDonors = ({ campaignId, currentAccount }) => {
                 // Fetch all DonationReceived events for this campaign
                 const filter = contract.filters.DonationReceived(campaignId);
 
-                const DEPLOYMENT_BLOCK = 10678393;
+                const DEPLOYMENT_BLOCK = 12302107;
                 const events = await contract.queryFilter(filter, DEPLOYMENT_BLOCK, "latest");
 
                 console.log("Total events found:", events.length);

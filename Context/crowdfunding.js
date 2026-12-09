@@ -6,6 +6,7 @@ import { ethers } from 'ethers';
 import { CrowdFundingABI, CrowdFundingAddress } from './constant';
 // Toaster Import 
 import { toast } from 'sonner';
+// import { format } from 'prettier';
 
 // --- Fetch smart contract ---
 // Need to ask why there's no Curly braces
@@ -104,6 +105,49 @@ export const CrowdFundingProvider = ({ children }) => {
 
         return fetchContract(signer);
      };
+
+    //---- HELPER FUNCTIONS (Turns wallet/contract errors into a short, readable message)
+    const getErrorMessage = (err) => {
+        if(err?.code === "ACTION_REJECTED" || err?.code === 4001){
+            return "You rejected the transaction in your wallet"
+        }
+        const raw = 
+            err?.reason || 
+            err?.error?.data?.message || 
+            err?.error?.message || 
+            err?.data?.message || 
+            err?.message || 
+            "Something went wrong";
+            // "execution reverted: Already voted" -> "Already voted"
+            return raw.replace(/^.*execution reverted:?\s*/i, "").slice(0, 160)
+    }
+
+    //---- HELPER FUNCTIONS (Runs any write transaction with one toast from start to finish)
+    const runTx = async ({ loading, success, successDescription, action }) => {
+        const toastId = toast.loading(loading, {
+           description: "Please confirm the transaction in your wallet.", 
+        });
+        try {
+            const contract = await getSignerContract();
+            const tx = await action(contract);
+            
+            toast.loading(loading, {
+                id: toastId,
+                description: "Waiting for confirmation on Sepolia..."
+            })
+            await tx.wait();
+            
+            toast.success(success, { id: toastId, description: successDescription })
+            return tx
+        } catch(err) {
+            // Same id, so the spinner gets replaced instead of staying on screen
+            toast.error("Transaction failed", {
+                id: toastId,
+                description: getErrorMessage(err)
+            });
+            throw err;
+        }
+    }
     
     // ---- HELPER FUNCTIONS(provider for write functions)
     const getReadContract = () => {
@@ -113,71 +157,50 @@ export const CrowdFundingProvider = ({ children }) => {
         return fetchContract(provider)
     }
     // ---- CAMPAIGN FUNCTIONS
-    const createCampaign = async (campaign) => {
-        const { title, description, target, deadline, milestoneDescriptions, milestoneAmounts } = campaign;
-        try {
-          const contract = await getSignerContract();
-          const toastId = toast.loading("Creating Campaign...", {
-            description: "Please confirm the transaction in MetaMask/Rabby."
-          })
-          const transaction = await contract.createCampaign(
-            title,
-            description,
-            ethers.utils.parseEther(target.toString()), // convert ETH to wei
-            Math.floor(new Date(deadline).getTime() / 1000),        // convert to unix timestamp
-            milestoneDescriptions,                       // string[]
-            milestoneAmounts.map(a =>                   // convert each amount to wei
-                ethers.utils.parseEther(a.toString())
+    const createCampaign = ({title, description, target, deadline, milestoneDescriptions, milestoneAmounts }) => 
+      runTx({
+        loading: "Creating campaign...",
+        success: "Campaign created!",
+        successDescription: `"${title}" is now live on the blockchain.`,
+        action: (contract) => 
+            contract.createCampaign(
+                title,
+                description,
+                ethers.utils.parseEther(target.toString()),
+                Math.floor(new Date(deadline).getTime() / 1000),
+                milestoneDescriptions,
+                milestoneAmounts.map((a) => ethers.utils.parseEther(a.toString()))
             )
-          );
-          await transaction.wait();
-          toast.success("Campaign created!", {
-            id: toastId,
-            description: `${title} is now live, view transaction ${transaction.hash} on the explorer`
-          })
-          console.log("Campaign created successfully:", transaction.hash);
-        } catch(err) {
-            console.log("FULL ERROR:", err);
-            console.log("Reason:", err.reason);
-            console.log("Error data:", err.error?.data?.message || err.data?.message);
-            if(err.code === "ACTION_REJECTED") {
-                toast.error("Transaction rejected", {
-                    description: "Transaction was cancelled."
-                })
-            } else {
-                toast.error("Campaign creation failed", {
-                    description: err.reason || err.message
-                });
-                throw err;
-            } 
-        }
-    }; 
+      })
+
+    // One shared formatter so the list and the detail page always match
+    const formatCampaign = (c, id) => ({
+        id: Number(id),
+        owner: c.owner,
+        title: c.title,
+        description: c.description,
+        target: ethers.utils.formatEther(c.target),
+        deadline: new Date(Number(c.deadline) * 1000).toLocaleDateString(),
+        deadlineRaw: Number(c.deadline),
+        amountCollected: ethers.utils.formatEther(c.amountCollected),
+        status: Number(c.status),
+        nextMilestoneToPay: Number(c.nextMilestoneToPay),
+    });
+
     // This fetches all the campaigns created
     // Allows easy fetching of campaigns to display on the Next.JS frontend
     const getCampaigns = async () => {
         try {  
           const contract = getReadContract();
-
-          const totalCampaigns = await contract.numberOfCampaigns();
-          const campaigns = [];
-
-          for(let i = 0; i < Number(totalCampaigns); i++) {
-            const c = await contract.campaigns(i);
-            campaigns.push({
-                id: i,
-                owner: c.owner,
-                title: c.title,
-                description: c.description,
-                target: ethers.utils.formatEther(c.target.toString()),
-                deadline: new Date(c.deadline.toNumber() * 1000).toLocaleDateString(),
-                amountCollected: ethers.utils.formatEther(c.amountCollected.toString()),
-                status: Number(c.status),
-                nextMilestoneToPay: Number(c.nextMilestoneToPay),
-            });
-          }
-          return campaigns;
+          const total = Number(await contract.numberOfCampaigns());
+          // Fetch all campaigns in parallel instead of one by one
+           const raw = await Promise.all(
+            Array.from({ length: total }, (_, i) => contract.campaigns(i))
+        ); 
+          return raw.map((c, i) => formatCampaign(c, i));
         } catch(err) {
             console.log("Error fetching campaigns:", err)
+            return [];
         }
     }; 
 
@@ -185,108 +208,53 @@ export const CrowdFundingProvider = ({ children }) => {
         try {
             const contract = getReadContract();
             const c = await contract.campaigns(id);
-            return {
-                id: Number(id),
-                owner: c.owner,
-                title: c.title,
-                description: c.description,
-                target: ethers.utils.formatEther(c.target.toString()),
-                deadline: new Date(Number(c.deadline) * 1000).toLocaleDateString(),
-                deadlineRaw: Number(c.deadline),
-                amountCollected: ethers.utils.formatEther(c.amountCollected.toString()),
-                status: Number(c.status),
-                nextMilestoneToPay: Number(c.nextMilestoneToPay),
-            };
+            return formatCampaign(c, id);
         } catch (error) {
             console.log("getCampaignById error:", error);
+            return null
         }
     };
 
+    const getPlatformStats = async () => {
+        const campaigns = await getCampaigns();
+        const totalRaised = campaigns.reduce(
+            (sum, c) => sum + parseFloat(c.amountCollected), 0
+        );
+        return {
+            totalCampaigns: campaigns.length,
+            totalRaised: totalRaised.toFixed(4),
+        };
+    }
 
-    const donateToCampaign = async (id, amount) => {
-        try {  
-          const contract = await getSignerContract();
-          const toastId = toast.loading("Processing donation...", {
-            description: "Please confirm the transaction in MetaMask."
-            });
-          const transaction = await contract.donateToCampaign(id, {
-            value: ethers.utils.parseEther(amount.toString()),
-          });
+    const donateToCampaign = async (id, amount) => 
+        runTx({
+            loading: "Processing donation...",
+            success: "Donation successful!",
+            successDescription: `${amount} ETH is now held in the campaign escrow`,
+            action: (contract) => 
+                    contract.donateToCampaign(id, {
+                        value: ethers.utils.parseEther(amount.toString()),
+                    })
+        })
 
-          await transaction.wait();
-          toast.success("Donation successful!", {
-                id: toastId,
-                description: `${amount} ETH has been added to the campaign escrow. View transaction ${transaction.hash}`
-            });
-          console.log("Donation successful", transaction.hash);
-          return transaction;
-        } catch(err) {
-            if(err.code === "ACTION_REJECTED"){
-                toast.error("Transaction Rejected", {
-                    description: "Donation was cancelled."
-                })
-            } else {
-                toast.error("Donation failed", {
-                    description: err.reason || err.message
-                });
-            }
-            throw err;
-        }
-    }; 
 
-    const finalizeCampaign = async (id) => {
-        try {  
-          const contract = await getSignerContract();
-          const toastId = toast.loading("Finalizing campaign...", {
-                description: "Please confirm the transaction in MetaMask/Rabby."
-            });
-          const transaction = await contract.finalizeCampaign(id);
-          await transaction.wait();
-          toast.success("Campaign finalized!", {
-                id: toastId,
-                description: "The campaign outcome has been recorded on-chain."
-            });
-          console.log("Campaign finalized");
-        } catch(err) {
-            if(err.code === "ACTION_REJECTED"){
-                toast.error("Transaction Rejected", {
-                    description: "Donation was cancelled."
-                })
-            } else {
-                toast.error("Donation failed", {
-                    description: err.reason || err.message
-                });
-            }
-            throw err;
-        }
-    }; 
+    const finalizeCampaign = (id) => 
+        runTx({
+            loading: "Finalizing campaign...",
+            success: "Campaign finalized!",
+            successDescription: "The campaign outcome has been recorded on-chain.",
+            action: (contract) => contract.finalizeCampaign(id),
+        });
+    ; 
 
-    const cancelCampaign = async (id) => {
-        try {  
-          const contract = await getSignerContract();
-          const toastId = toast.loading("Cancelling campaign...", {
-                description: "Please confirm the transaction in MetaMask."
-            });
-          const transaction = await contract.cancelCampaign(id);
-          await transaction.wait();
-          toast.success("Campaign cancelled", {
-                id: toastId,
-                description: "The campaign has been cancelled successfully."
-            });
-          console.log("Campaign cancelled");
-        } catch(err) {
-            if(err.code === "ACTION_REJECTED"){
-                toast.error("Transaction Rejected", {
-                    description: "Donation was cancelled."
-                })
-            } else {
-                toast.error("Campaign cancellation failed", {
-                    description: err.reason || err.message
-                });
-            }
-            throw err;
-        }
-    }; 
+    const cancelCampaign = (id) => 
+           runTx({
+              loading: "Cancelling campaign...",
+              success: "Campaign cancelled",
+              successDescription: "The campaign has been cancelled successfully.",
+              action: (contract) => contract.cancelCampaign(id),
+         });
+     
 
     // ---- MILESTONE FUNCTIONS
     const getMilestoneDetails = async (campaignId, milestoneId) => {
@@ -306,7 +274,6 @@ export const CrowdFundingProvider = ({ children }) => {
             };
         } catch (error) {
             if (error.code === "CALL_EXCEPTION" || error.message.includes("Panic")) {
-            console.log(`Milestone ${milestoneId} does not exist yet.`);
             return null;
         }
         console.error(`getMilestoneDetails error:`, error);
@@ -314,149 +281,47 @@ export const CrowdFundingProvider = ({ children }) => {
         }
     };
 
-    const submitMilestoneProof = async (campaignId, milestoneId, ipfsHash) => {
-        try {
-            const contract = await getSignerContract();
-            const toastId = toast.loading("Submitting proof...", {
-                description: "Please confirm the transaction in MetaMask/Rabby."
-            });
-            const transaction = await contract.submitMilestoneProof(
-                campaignId,
-                milestoneId,
-                ipfsHash
-            );
-            await transaction.wait();
-            toast.success("Proof submitted!", {
-                id: toastId,
-                description: "A 7-day voting window is now open for donors."
-            });
-            return transaction
-        } catch(err) {
-            if(err.code === "ACTION_REJECTED"){
-                toast.error("Transaction Rejected", {
-                    description: "Donation was cancelled."
-                })
-            } else {
-                toast.error("Proof submission failed", {
-                    description: err.reason || err.message
-                });
-            }
-            throw err;
-        }
+    const submitMilestoneProof = (campaignId, milestoneId, ipfsHash) => 
+        runTx({
+            loading: "Submitting proof...",
+            success: "Proof submitted!",
+            successDescription: "A 2-day voting window is now open for donors.",
+            action: (contract) => contract.submitMilestoneProof(campaignId, milestoneId, ipfsHash),
+        });
+     
 
-    }; 
-
-    const resubmitMilestoneProof = async (campaignId, milestoneId, ipfsHash) => {
-        try {
-            const contract = await getSignerContract();
-            const toastId = toast.loading("Resubmitting proof...", {
-                description: "Please confirm transaction in your wallet."
+    const resubmitMilestoneProof = (campaignId, milestoneId, ipfsHash) => 
+        runTx({
+                loading: "Resubmitting proof...",
+                success: "Proof resubmitted!",
+                successDescription: "A fresh 2-day voting round is now open.",
+                action: (contract) => contract.resubmitMilestoneProof(campaignId, milestoneId, ipfsHash),
             });
-            const transaction = await contract.resubmitMilestoneProof(
-                campaignId,
-                milestoneId,
-                ipfsHash
-            );
-            await transaction.wait();
-            toast.success("Prood resubmitted!", {
-                id: toastId,
-                description: "A fresh 7-day voting round is now open."
-            });
-            return transaction;
-        } catch(err){
-            if(err.code === "ACTION_REJECTED"){
-                toast.error("Transaction rejected");
-            } else {
-                toast.error("Resubmission failed", {
-                    description: err.reason || err.message
-                })
-            }
-            throw err;
-        }
-    }
     
-    const voteOnMilestone = async (campaignId, milestoneId, support) => {
-        try {
-            const contract = await getSignerContract();
-            const toastId = toast.loading(
-                support ? "Casting approval vote..." : "Casting rejection vote...",
-                { description: "Please confirm the transaction in MetaMask." }
-            );
-            const transaction = await contract.voteOnMilestone(
-                campaignId,
-                milestoneId,
-                support
-            );
-            await transaction.wait();
-            toast.success(support ? "Vote cast — Approved!" : "Vote cast — Rejected", {
-                id: toastId,
-                description: "Your vote has been counted."
-            });
-            return transaction;
-        } catch (err) {
-            if (err.code === "ACTION_REJECTED") {
-                toast.error("Transaction rejected");
-            } else {
-                toast.error("Vote failed", {
-                    description: err.reason || err.message
-                });
-            }
-            throw err;
-        }
-    }; 
+    const voteOnMilestone = (campaignId, milestoneId, support) => 
+        runTx({
+            loading: support ? "Casting approval vote..." : "Casting rejection vote...",
+            success: "Vote recorded",
+            successDescription: "Your contribution weight has been counted.",
+            action: (contract) => contract.voteOnMilestone(campaignId, milestoneId, support),
+        }) 
 
-    const withdrawMilestone = async (campaignId, milestoneId) => {
-        try {
-            const contract = await getSignerContract();
-            const toastId = toast.loading("Processing withdrawal...", {
-                description: "Please confirm the transaction in MetaMask/Rabby."
-            });
-            const transaction = await contract.withdrawMilestone(
-                campaignId,
-                milestoneId
-            );
-            await transaction.wait();
-            toast.success("Withdrawal successful!", {
-                id: toastId,
-                description: "Milestone funds have been sent to your wallet."
-            });
-            return transaction
-        } catch (err) {
-            if (err.code === "ACTION_REJECTED") {
-                toast.error("Transaction rejected");
-            } else {
-                toast.error("Withdrawal failed", {
-                    description: err.reason || err.message
-                });
-            }
-            throw err;
-        }
-    }; 
+    const withdrawMilestone = (campaignId, milestoneId) => 
+        runTx({
+            loading: "Processing withdrawal...",
+            success: "Withdrawal successful!",
+            successDescription: "Milestone funds have been sent to your wallet.",
+            action: (contract) => contract.withdrawMilestone(campaignId, milestoneId),
+        }); 
 
-    const requestRefund = async (campaignId) => {
-        try {
-            const contract = await getSignerContract();
-            const toastId = toast.loading("Processing refund...", {
-                description: "Please confirm the transaction in MetaMask/Rabby."
-            });
-            const transaction = await contract.requestRefund(campaignId);
-            await transaction.wait();
-            toast.success("Refund successful!", {
-                id: toastId,
-                description: "Your contribution has been returned to your wallet."
-            });
-            return transaction;
-        } catch (err) {
-            if (err.code === "ACTION_REJECTED") {
-                toast.error("Transaction rejected");
-            } else {
-                toast.error("Refund failed", {
-                    description: err.reason || err.message
-                });
-            }
-            throw err;
-        }
-    }; 
+    const requestRefund = (campaignId) => 
+         runTx({
+            loading: "Processing refund...",
+            success: "Refund successful!",
+            successDescription: "Your contribution has been returned to your wallet.",
+            action: (contract) => contract.requestRefund(campaignId),
+        });
+    
 
     // --- EXPOSE APP
     return (
@@ -467,7 +332,9 @@ export const CrowdFundingProvider = ({ children }) => {
                 disconnectWallet,
                 createCampaign,
                 getCampaigns,
+                formatCampaign,
                 getCampaignById,
+                getPlatformStats,
                 getMilestoneDetails,
                 donateToCampaign,
                 finalizeCampaign,
