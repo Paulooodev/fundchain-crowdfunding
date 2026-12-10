@@ -207,15 +207,20 @@ export const CrowdFundingProvider = ({ children }) => {
         }
     }; 
 
+    // const getCampaignById = async (id) => {
+    // const contract = getReadContract();
+    // const c = await contract.campaigns(id);   // no try/catch: let the page see the error
+    // return formatCampaign(c, id);
+};
+
     const getCampaignById = async (id) => {
-        try {
             const contract = getReadContract();
             const c = await contract.campaigns(id);
             return formatCampaign(c, id);
-        } catch (error) {
-            console.log("getCampaignById error:", error);
-            return null
-        }
+
+            // console.log("getCampaignById error:", error);
+            // return null
+
     };
 
     const getPlatformStats = async () => {
