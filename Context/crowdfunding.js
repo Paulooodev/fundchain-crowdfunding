@@ -148,12 +148,15 @@ export const CrowdFundingProvider = ({ children }) => {
             throw err;
         }
     }
-    
+
     // ---- HELPER FUNCTIONS(provider for write functions)
     const getReadContract = () => {
-        const provider = new ethers.providers.JsonRpcProvider(
-            process.env.NEXT_PUBLIC_RPC_URL
-        );
+        const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL;
+        let host = "MISSING"
+        try { host = new URL(rpcUrl).host; }
+        catch (e) {}
+        console.log("RPC host in this build:", host)
+        const provider = new ethers.providers.JsonRpcProvider(rpcUrl);
         return fetchContract(provider)
     }
     // ---- CAMPAIGN FUNCTIONS
