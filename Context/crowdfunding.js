@@ -148,15 +148,12 @@ export const CrowdFundingProvider = ({ children }) => {
             throw err;
         }
     }
-
+    
     // ---- HELPER FUNCTIONS(provider for write functions)
     const getReadContract = () => {
-        const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL;
-        let host = "MISSING"
-        try { host = new URL(rpcUrl).host; }
-        catch (e) {}
-        console.log("RPC host in this build:", host)
-        const provider = new ethers.providers.JsonRpcProvider(rpcUrl);
+        const provider = new ethers.providers.JsonRpcProvider(
+            process.env.NEXT_PUBLIC_RPC_URL
+        );
         return fetchContract(provider)
     }
     // ---- CAMPAIGN FUNCTIONS
@@ -207,20 +204,15 @@ export const CrowdFundingProvider = ({ children }) => {
         }
     }; 
 
-    // const getCampaignById = async (id) => {
-    // const contract = getReadContract();
-    // const c = await contract.campaigns(id);   // no try/catch: let the page see the error
-    // return formatCampaign(c, id);
-};
-
     const getCampaignById = async (id) => {
+        try {
             const contract = getReadContract();
             const c = await contract.campaigns(id);
             return formatCampaign(c, id);
-
-            // console.log("getCampaignById error:", error);
-            // return null
-
+        } catch (error) {
+            console.log("getCampaignById error:", error);
+            return null
+        }
     };
 
     const getPlatformStats = async () => {
@@ -322,14 +314,14 @@ export const CrowdFundingProvider = ({ children }) => {
             action: (contract) => contract.withdrawMilestone(campaignId, milestoneId),
         }); 
 
-    const requestRefund = (campaignId) => 
+    const requestRefund = (campaignId) => {
          runTx({
             loading: "Processing refund...",
             success: "Refund successful!",
             successDescription: "Your contribution has been returned to your wallet.",
             action: (contract) => contract.requestRefund(campaignId),
         });
-    
+    }; 
 
     // --- EXPOSE APP
     return (
