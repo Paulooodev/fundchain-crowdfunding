@@ -78,74 +78,45 @@ const CampaignDetailPage = () => {
     const [ipfsError, setIpfsError] = useState("");
 
     // ── Fetch ────
-    // const load = async () => {
-    //     if(!id) return 
-    //     try {
-    //         setIsLoading(true);
-    //         const numericId = Number(id);
-    //         console.log("Loading campaign id:", id);
-    //         const c = await getCampaignById(id);
-    //         if (!c) {
-    //             setCampaign(null);
-    //             return;
-    //         }
-    //         setCampaign(c);
-    //         // Fetch all milestones for this campaign
-    //         // We need to know how many — read from campaign struct via a loop
-    //         // until we hit an out-of-range error
-
-    //         const mList = [];
-    //         let i = 0;
-    //         while(true){
-    //             try {
-    //                 console.log("Fetching milestone:", i);
-    //                 const m = await getMilestoneDetails(id, i);
-    //                 console.log("Milestone result:", m);
-    //                 if(!m) break;
-    //                 mList.push({...m, index: i })
-    //                 i++;
-    //             } catch(err) {
-    //                 console.log("Milestone loop broke at index:", i, err.message);
-    //                 break;
-    //             }
-    //         }
-    //         setMilestones(mList);
-    //     } catch(error) {
-    //         console.log("Error loading campaign:", error);
-    //     } finally {
-    //         console.log("Setting isLoading false");
-    //         setIsLoading(false);
-    //     }
-    // }
     const load = async () => {
-    if (!id) return;
-    let c = null;
-    let mList = [];
-    try {
-        setIsLoading(true);
-        c = await getCampaignById(id);
-        if (!c) {
-            setCampaign(null);
-            return;
-        }
-        setCampaign(c);
+        if(!id) return 
+        try {
+            setIsLoading(true);
+            const numericId = Number(id);
+            console.log("Loading campaign id:", id);
+            const c = await getCampaignById(id);
+            if (!c) {
+                setCampaign(null);
+                return;
+            }
+            setCampaign(c);
+            // Fetch all milestones for this campaign
+            // We need to know how many — read from campaign struct via a loop
+            // until we hit an out-of-range error
 
-        for (let i = 0; i < 20; i++) {
-            const m = await getMilestoneDetails(id, i);
-            if (!m) break;
-            mList.push({ ...m, index: i });
+            const mList = [];
+            let i = 0;
+            while(true){
+                try {
+                    console.log("Fetching milestone:", i);
+                    const m = await getMilestoneDetails(id, i);
+                    console.log("Milestone result:", m);
+                    if(!m) break;
+                    mList.push({...m, index: i })
+                    i++;
+                } catch(err) {
+                    console.log("Milestone loop broke at index:", i, err.message);
+                    break;
+                }
+            }
+            setMilestones(mList);
+        } catch(error) {
+            console.log("Error loading campaign:", error);
+        } finally {
+            console.log("Setting isLoading false");
+            setIsLoading(false);
         }
-        setMilestones(mList);
-    } catch (error) {
-        alert("LOAD ERROR: " + (error?.reason || error?.message || String(error)));
-    } finally {
-        setIsLoading(false);
-        alert(
-            "LOAD FINISHED | campaign: " + (c ? c.title : "NONE") +
-            " | milestones: " + mList.length
-        );
     }
-};
      useEffect(() => {
         if (!id) return;
         load();
