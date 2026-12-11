@@ -8,7 +8,7 @@ import { Progress } from '@/components/ui/progress';
 import TopDonors from '@/app/components/TopDonors';
 import { Card, CardContent } from '@/components/ui/card';
 import { CrowdFundingContext } from '../../../../Context/crowdfunding';
-import { useParams, usePathname, useRouter } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 
 // ── Status config ───── 
 
@@ -44,9 +44,8 @@ const short = (addr) => addr ? `${addr.slice(0, 6)}...${addr.slice(-4)}` : "";
 // ── Main Page ─────
 const CampaignDetailPage = () => {
     const params = useParams();
-    const router  = useRouter();
-    const pathname = usePathname
-    const id = params?.id ?? pathname?.split("/").filter(Boolean).pop();
+    const router = useRouter();
+    const id     = params?.id;
 
     const {
         currentAccount,
@@ -125,16 +124,6 @@ const CampaignDetailPage = () => {
             load();
         };
     }, [id]);
-
-//     useEffect(() => {
-//     console.log("Detail page id:", id);
-//     if (!id) {
-//         setIsLoading(false);   // shows "Campaign not found" instead of an endless skeleton
-//         return;
-//     }
-//     load();
-// }, [id]);
-
 
     // ── Actions ────
     const handleDonate = async() => {
