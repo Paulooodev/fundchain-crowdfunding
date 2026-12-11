@@ -3,11 +3,10 @@ import { useEffect, useState } from "react";
 import { Icon } from "@iconify/react";
 
 const TestnetBanner = () => {
-    const [hidden, setHidden] = useState(true);
+    const [hidden, setHidden] = useState(() => {
+        return sessionStorage.getItem("fc_banner") === "hidden"
+    });
 
-    useEffect(() => {
-        setHidden(sessionStorage.getItem("fc_banner") === "hidden");
-    }, []);
 
     const dismiss = () => {
         sessionStorage.setItem("fc_banner", "hidden");
