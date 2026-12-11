@@ -1,6 +1,7 @@
 import Header from "./components/Layouts/Header";
 import Footer from "./components/Layouts/Footer";
 import { Toaster } from "@/components/ui/sonner";
+import TestnetBanner from "@/components/ui/TestnetBanner";
 import { Montserrat, Inter, Playfair_Display, JetBrains_Mono} from "next/font/google";
 import { CrowdFundingProvider } from "../../Context/crowdfunding";
 
@@ -44,6 +45,7 @@ export default function RootLayout({ children }) {
           {children}
           <Footer/>
           <Toaster position="bottom-right" richColors />
+          <TestnetBanner />
         </CrowdFundingProvider>
       </body>
     </html>
