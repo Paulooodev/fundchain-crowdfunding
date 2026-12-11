@@ -45,7 +45,7 @@ const short = (addr) => addr ? `${addr.slice(0, 6)}...${addr.slice(-4)}` : "";
 const CampaignDetailPage = () => {
     const params = useParams();
     const router = useRouter();
-    const id     = params?.id;
+    const id     = params?.id ?? params?.id;
 
     const {
         currentAccount,
@@ -119,9 +119,10 @@ const CampaignDetailPage = () => {
     }
      useEffect(() => {
         console.log("Detail page id:", id);
-        if (!id) {
-            setIsLoading(false);
+        if (id) {
             load();
+        } else {
+            setIsLoading(false);
         };
     }, [id]);
 
